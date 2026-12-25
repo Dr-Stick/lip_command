@@ -48,9 +48,31 @@ def normalize(face: np.ndarray) -> np.ndarray:
     distance between the eyes becomes 1: the same mouth movement gives the
     same numbers, near or far from the camera, head straight or tilted.
     """
-    # TODO Step 1: Take the 40 LIPS points; centre them on their mean; rotate so the
-    #   eye line (EYES) is horizontal; divide by the eye distance.
-    raise NotImplementedError("TODO Step 1")
+    left_eye = face[EYES[0]]
+    right_eye = face[EYES[1]]
+
+    eye_vector = right_eye - left_eye
+    eye_distance = float(np.linalg.norm(eye_vector))
+
+    if eye_distance == 0:
+        return np.zeros((40, 2), dtype=np.float32)
+
+    cos = eye_vector[0] / eye_distance
+    sin = eye_vector[1] / eye_distance
+
+    matrix = np.array(
+        [
+            [cos, sin],
+            [-sin, cos],
+        ]
+    )
+
+    lips = face[LIPS].copy()
+    lips -= lips.mean(axis=0)
+    lips = lips @ matrix.T
+    lips /= eye_distance
+
+    return lips.astype(np.float32)
 
 
 def fill_gaps(points: list[np.ndarray | None], min_ratio: float) -> LipTrack:
@@ -111,7 +133,41 @@ class MediaPipeLipTracker:
         # TODO Step 1: Under the lock, for each frame: advance the clock, BGR -> RGB,
         #   detect_for_video; None if no face, else face points in pixels ->
         #   normalize(). Return fill_gaps(points, self.min_face_ratio).
-        raise NotImplementedError("TODO Step 1")
+        points = []
+
+        with self._lock:
+            for frame in frames:
+                self._clock_ms += max(1, round(1000 / fps))
+
+                import cv2
+
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+                mp_image = self._mp.Image(
+                    image_format=self._mp.ImageFormat.SRGB,
+                    data=rgb,
+                )
+
+                result = self._landmarker.detect_for_video(
+                    mp_image,
+                    self._clock_ms,
+                )
+
+                if not result.face_landmarks:
+                    points.append(None)
+                    continue
+
+                face = result.face_landmarks[0]
+                height, width = frame.shape[:2]
+
+                face_points = np.array(
+                    [[landmark.x * width, landmark.y * height] for landmark in face],
+                    dtype=np.float32,
+                )
+
+                points.append(normalize(face_points))
+
+        return fill_gaps(points, self.min_face_ratio)
 
     def close(self) -> None:
         with quiet_native_logs():
