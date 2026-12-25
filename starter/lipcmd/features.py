@@ -30,7 +30,25 @@ def resample(points: np.ndarray, steps: int) -> np.ndarray:
     """Any number of frames -> exactly `steps` frames, by linear interpolation."""
     # TODO Step 1: Positions linspace(0, frames-1, steps); blend the frame below and
     #   the frame above each position by its fractional part.
-    raise NotImplementedError("TODO Step 1")
+    frames = len(points)
+
+    if frames == 0:
+        raise ValueError("Cannot resample an empty points array")
+
+    if steps <= 0:
+        raise ValueError("steps must be positive")
+
+    if frames == 1:
+        return np.repeat(points, steps, axis=0)
+
+    positions = np.linspace(0, frames - 1, steps)
+
+    below = np.floor(positions).astype(int)
+    above = np.minimum(below + 1, frames - 1)
+
+    weight = (positions - below)[:, None, None]
+
+    return (1 - weight) * points[below] + weight * points[above]
 
 
 def to_vector(points: np.ndarray, steps: int, trim: bool = True) -> np.ndarray:
