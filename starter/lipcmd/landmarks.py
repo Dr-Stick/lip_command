@@ -48,9 +48,31 @@ def normalize(face: np.ndarray) -> np.ndarray:
     distance between the eyes becomes 1: the same mouth movement gives the
     same numbers, near or far from the camera, head straight or tilted.
     """
-    # TODO Step 1: Take the 40 LIPS points; centre them on their mean; rotate so the
-    #   eye line (EYES) is horizontal; divide by the eye distance.
-    raise NotImplementedError("TODO Step 1")
+    left_eye = face[EYES[0]]
+    right_eye = face[EYES[1]]
+
+    eye_vector = right_eye - left_eye
+    eye_distance = float(np.linalg.norm(eye_vector))
+
+    if eye_distance == 0:
+        return np.zeros((40, 2), dtype=np.float32)
+
+    cos = eye_vector[0] / eye_distance
+    sin = eye_vector[1] / eye_distance
+
+    matrix = np.array(
+        [
+            [cos, sin],
+            [-sin, cos],
+        ]
+    )
+
+    lips = face[LIPS].copy()
+    lips -= lips.mean(axis=0)
+    lips = lips @ matrix.T
+    lips /= eye_distance
+
+    return lips.astype(np.float32)
 
 
 def fill_gaps(points: list[np.ndarray | None], min_ratio: float) -> LipTrack:
