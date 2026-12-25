@@ -1,0 +1,43 @@
+"""Train a new model version from the recorded samples."""
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
+
+from lipcmd import service
+from lipcmd.api.deps import ConfigDep, DbDep, ModelDep
+from lipcmd.classifier import CommandModel
+from lipcmd.errors import NotEnoughSamples
+from lipcmd.schemas import ModelOut
+
+router = APIRouter(prefix="/model", tags=["model"])
+
+
+def model_out(model: CommandModel) -> ModelOut:
+    return ModelOut(
+        version=model.version,
+        labels=model.labels,
+        **{
+            k: model.info[k]
+            for k in ("accuracy", "samples", "folds", "confusion", "trained_at")
+        },
+    )
+
+
+@router.post(
+    "/train",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ModelOut,
+    responses={409: {"description": "Not enough samples to train"}},
+)
+def train(
+    request: Request, conn: DbDep, config: ConfigDep, response: Response
+) -> ModelOut:
+    # TODO Step 4: service.train_and_save; NotEnoughSamples -> 409; put the model on
+    #   request.app.state; Location /model; return model_out(model).
+    raise NotImplementedError("TODO Step 4")
+
+
+@router.get(
+    "", response_model=ModelOut, responses={409: {"description": "No model yet"}}
+)
+def current_model(model: ModelDep) -> ModelOut:
+    return model_out(model)
