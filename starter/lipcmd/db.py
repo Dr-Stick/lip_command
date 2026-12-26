@@ -82,9 +82,19 @@ FROM commands c LEFT JOIN samples s ON s.command_id = c.id
 
 
 def create_command(conn: sqlite3.Connection, name: str) -> sqlite3.Row:
-    # TODO Step 3: INSERT the name with now(); IntegrityError -> DuplicateName;
-    #   return get_command(conn, cursor.lastrowid).
-    raise NotImplementedError("TODO Step 3")
+
+    try:
+        cursor = conn.execute(
+            "INSERT INTO commands (name, created_at) VALUES (?, ?)",
+            (name, now())
+        )
+
+    except sqlite3.IntegrityError:
+        raise DuplicateName(
+            f"A command named '{name}' already exists."
+        ) from None
+
+    return get_command(conn, cursor.lastrowid)
 
 
 def get_command(conn: sqlite3.Connection, command_id: int) -> sqlite3.Row | None:
@@ -98,12 +108,37 @@ def list_commands(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 
 
 def update_command(
-    conn: sqlite3.Connection, command_id: int, changes: dict
-) -> sqlite3.Row | None:
-    """Change only the given columns (name, enabled)."""
-    # TODO Step 3: Keep only name/enabled; UPDATE just those columns (values as
-    #   parameters); IntegrityError -> DuplicateName; return the row.
-    raise NotImplementedError("TODO Step 3")
+    conn: sqlite3.Connection, command_id: int, changes: dict) -> sqlite3.Row | None:
+    # Keep only allowed fields
+    allowed = {
+        key: changes[key]
+        for key in ("name", "enabled")
+        if key in changes
+    }
+
+    if allowed:
+
+        # Build the SET clause
+        set_clause = ", ".join(
+            f"{key} = ?" for key in allowed
+        )
+
+        # Prepare parameter values
+        values = list(allowed.values())
+        values.append(command_id)
+
+        try:
+            conn.execute(
+                f"UPDATE commands SET {set_clause} WHERE id = ?",
+                values
+            )
+
+        except sqlite3.IntegrityError:
+            raise DuplicateName(
+                f"A command named '{allowed.get('name')}' already exists."
+            ) from None
+
+    return get_command(conn, command_id)
 
 
 def delete_command(conn: sqlite3.Connection, command_id: int) -> bool:
