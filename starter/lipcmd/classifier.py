@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, confusion_matrix
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -38,9 +39,22 @@ class CommandModel:
     info: dict = field(default_factory=dict)  # accuracy, samples, trained_at
 
     def predict(self, vector: np.ndarray, min_confidence: float) -> Prediction:
-        # TODO Step 2: Scale with mean/scale, logits = coef @ z + intercept, softmax;
-        #   label None when the best probability is below min_confidence.
-        raise NotImplementedError("TODO Step 2")
+        z = (vector - self.mean) / self.scale
+        logits = self.coef @ z + self.intercept
+
+        exp = np.exp(logits - np.max(logits))
+        probabilities = exp / exp.sum()
+
+        best = np.argmax(probabilities)
+        confidence = float(probabilities[best])
+        label = self.labels[best] if confidence >= min_confidence else None
+
+        scores = {
+            label: round(float(prob), 4)
+            for label, prob in zip(self.labels, probabilities)
+        }
+
+        return Prediction(label, confidence, scores)
 
     def save(self, path: Path) -> None:
         """Temporary file, then rename: a reader never sees half a model."""
@@ -91,7 +105,47 @@ def train_model(
     folds: int,
 ) -> CommandModel:
     """Cross-validate for an honest accuracy, then fit on all samples."""
-    # TODO Step 2: check_counts; build x, y; cross_val_predict with StratifiedKFold
-    #   for an honest accuracy and confusion; fit; copy the scaler and
-    #   logistic-regression numbers into a CommandModel (2 classes: 2 rows).
-    raise NotImplementedError("TODO Step 2")
+    counts = {name: len(items) for name, items in vectors.items()}
+    check_counts(counts, min_samples)
+
+    labels = sorted(vectors)
+    x = np.array([v for name in labels for v in vectors[name]])
+    y = [name for name in labels for _ in vectors[name]]
+
+    pipeline = make_pipeline(
+        StandardScaler(),
+        LogisticRegression(max_iter=2000),
+    )
+
+    k = min(folds, min(counts.values()))
+    cv = StratifiedKFold(n_splits=k, shuffle=True, random_state=0)
+    y_pred = cross_val_predict(pipeline, x, y, cv=cv)
+
+    info = {
+        "accuracy": round(float(accuracy_score(y, y_pred)), 3),
+        "samples": len(y),
+        "folds": k,
+        "confusion": confusion_matrix(y, y_pred, labels=labels).tolist(),
+        "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+    pipeline.fit(x, y)
+    scaler = pipeline.named_steps["standardscaler"]
+    model = pipeline.named_steps["logisticregression"]
+
+    coef = model.coef_
+    intercept = model.intercept_
+
+    if len(labels) == 2:
+        coef = np.vstack([-coef / 2, coef / 2])
+        intercept = np.concatenate([-intercept / 2, intercept / 2])
+
+    return CommandModel(
+        version=version,
+        labels=labels,
+        mean=scaler.mean_,
+        scale=scaler.scale_,
+        coef=coef,
+        intercept=intercept,
+        info=info,
+    )
