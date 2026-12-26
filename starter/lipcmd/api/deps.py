@@ -18,15 +18,17 @@ def get_config(request: Request) -> AppConfig:
 
 
 def get_db(request: Request) -> Iterator[sqlite3.Connection]:
-    """One connection per request: commit if it succeeds, roll back if not.
+    conn = db.connect(request.app.state.config.service.db_path)
+    try:
+        yield conn
+        conn.commit()
 
-    Used with scope="function" (below): the code after `yield` runs when the
-    route returns, before the response is sent. With the default scope it
-    would run after the client already has its 201.
-    """
-    # TODO Step 3: Open a connection; yield it; commit after the yield; rollback and
-    #   re-raise on any exception; always close.
-    raise NotImplementedError("TODO Step 3")
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
 
 
 def get_tracker(request: Request) -> LipTracker:
