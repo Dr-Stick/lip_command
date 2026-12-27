@@ -27,7 +27,38 @@ def add_sample(
 ) -> SampleOut:
     # TODO Step 4: 404 if no command; service.track_upload; db.add_sample; Location
     #   header; return sample_out(db.get_sample(...)).
-    raise NotImplementedError("TODO Step 4")
+    # 404 if no command
+    if db.get_command(conn, command_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No command with id {command_id}"
+        )
+
+    # video file extension
+    suffix = Path(file.filename or "").suffix or ".webm"
+
+    # Extract lip landmarks, service.track_upload
+    track = service.track_upload(
+        file.file,
+        suffix,
+        config,
+        tracker
+    )
+
+    sample_id = db.add_sample(
+        conn,
+        command_id,
+        track.points,
+        track.face_ratio
+    )
+
+    out = sample_out(db.get_sample(conn, sample_id))
+
+    # the address of the newly created resource
+    response.headers["Location"] = out.links["self"]
+
+    return out
+    #raise NotImplementedError("TODO Step 4")
 
 
 def sample_out(row) -> SampleOut:

@@ -33,7 +33,21 @@ def train(
 ) -> ModelOut:
     # TODO Step 4: service.train_and_save; NotEnoughSamples -> 409; put the model on
     #   request.app.state; Location /model; return model_out(model).
-    raise NotImplementedError("TODO Step 4")
+    
+    try:
+        model = service.train_and_save(conn, config)
+
+    except NotEnoughSamples as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc)
+        ) from None
+
+    request.app.state.model = model  # currently active model
+    response.headers["Location"] = "/model"
+
+    return model_out(model)
+    #raise NotImplementedError("TODO Step 4")
 
 
 @router.get(

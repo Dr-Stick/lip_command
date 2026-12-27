@@ -26,4 +26,42 @@ def recognize(
 ) -> RecognitionOut:
     # TODO Step 4: track_upload, service.recognize, time it, write one log line (no
     #   points), return RecognitionOut.
-    raise NotImplementedError("TODO Step 4")
+      # Start measuring execution time
+
+    start = time.perf_counter()
+
+    suffix = Path(file.filename or "").suffix or ".webm"
+
+    track = service.track_upload(
+        file.file,
+        suffix,
+        config,
+        tracker
+    )
+
+    prediction = service.recognize(
+        track,
+        model,
+        config
+    )
+
+    ms = round((time.perf_counter() - start) * 1000, 1)
+
+    log.write({
+        "time": time.time(),
+        "command": prediction.label,
+        "confidence": round(prediction.confidence, 3),
+        "model_version": model.version,
+        "ms": ms
+    })
+    
+    return RecognitionOut(
+        command=prediction.label,
+        confidence=round(prediction.confidence, 3),
+        scores=prediction.scores,
+        model_version=model.version,
+        frames=len(track.points),
+        face_ratio=round(track.face_ratio, 3),
+        ms=ms
+    )
+    #raise NotImplementedError("TODO Step 4")
